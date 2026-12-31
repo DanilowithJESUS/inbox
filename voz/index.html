@@ -31,7 +31,7 @@ K=(location.hash.match(/k=([\w-]+)/)||[])[1]||g('vk')||'';if(K)g('vk',K);   // o
 $('#voz').value=g('voz')||'m1';if(!$('#voz').value)$('#voz').value='m1';$('#voz').onchange=e=>g('voz',e.target.value);
 function st(e,t){estado=e;document.body.className=e;$('#st').textContent=t;$('#bola').textContent={ouvindo:'Enviar',pensando:'…',falando:'Cortar'}[e]||'Ligar';if(e!=='ouvindo')document.documentElement.style.setProperty('--v',1)}
 function diz(q,t){let p=document.createElement('p');p.className=q;p.textContent=t;$('#papo').append(p);while($('#papo').children.length>60)$('#papo').firstChild.remove();$('#papo').scrollTop=1e9;return p}
-async function acha(){const r=await fetch('voz.json?'+Date.now(),{cache:'no-store'});BASE=(await r.json()).url}
+async function acha(){const r=await fetch('../url.json?'+Date.now(),{cache:'no-store'});BASE=(await r.json()).url+'/voz'}
 async function api(c,o={},tent=0){
  try{if(!BASE)await acha();const r=await fetch(BASE+c,{...o,headers:{'x-k':K,...(o.headers||{})}});
   if(r.status===403)throw Object.assign(new Error('chave'),{fatal:1});if(!r.ok)throw new Error('http '+r.status);return await r.json()}
