@@ -1,0 +1,87 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Claude"><meta name="theme-color" content="#14110f"><title>Ligação</title>
+<style>
+:root{--f:#14110f;--t:#f3ece4;--m:#a3968a;--l:#322b26;--a:#e08a5b;--v:1}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--f);color:var(--t);font:17px/1.45 -apple-system,system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 18px)}
+#papo{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+#papo p{margin:0;max-width:88%;overflow-wrap:anywhere}#papo .eu{align-self:flex-end;color:var(--m);text-align:right}#papo .ele{align-self:flex-start}
+#meio{display:flex;flex-direction:column;align-items:center;gap:18px;padding:22px 0}
+#bola{width:148px;height:148px;border:0;border-radius:50%;background:var(--l);color:var(--t);font:600 18px/1.2 inherit;font-family:inherit;transform:scale(var(--v));transition:transform .09s linear,background .3s;-webkit-tap-highlight-color:transparent}
+#bola:focus-visible,.b:focus-visible{outline:3px solid var(--t);outline-offset:4px}
+.ouvindo #bola{background:var(--a);color:#241108}.pensando #bola{animation:r 1.4s ease-in-out infinite}.falando #bola{background:#f3ece4;color:#241108;animation:r .9s ease-in-out infinite}
+@keyframes r{50%{transform:scale(1.06)}}@media (prefers-reduced-motion:reduce){#bola{animation:none!important;transition:none}}
+#st{margin:0;min-height:1.45em;color:var(--m);text-align:center}
+#pe{display:flex;gap:10px;justify-content:center;align-items:center}
+.b,select{font:inherit;font-size:16px;color:var(--t);background:none;border:1px solid var(--l);border-radius:22px;padding:10px 16px;min-height:44px}select{background:var(--f)}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="papo" aria-live="polite"></div>
+<div id="meio"><button id="bola">Ligar</button><p id="st">Toca pra gente conversar</p></div>
+<div id="pe"><select id="voz" aria-label="Voz"><option value="m1">Voz 1</option><option value="m2">Voz 2</option><option value="m3">Voz 3</option><option value="m4">Voz 4</option><option value="m5">Voz 5</option><option value="charlie">Charlie</option><option value="iphone">Voz do iPhone</option></select><button class="b" id="fim" hidden>Desligar</button></div>
+<audio id="som" playsinline></audio>
+<script>
+const $=s=>document.querySelector(s),som=$('#som'),dorme=ms=>new Promise(r=>setTimeout(r,ms));
+let K='',BASE='',ligado=false,estado='',vez=0,ctx,rec,stream,envia=null,atual=null,trava=null,soltaSom=null;
+const g=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){return null}};
+K=(location.hash.match(/k=([\w-]+)/)||[])[1]||g('vk')||'';if(K)g('vk',K);   // o # fica no endereço: o ícone da tela de início guarda ele
+$('#voz').value=g('voz')||'m1';if(!$('#voz').value)$('#voz').value='m1';$('#voz').onchange=e=>g('voz',e.target.value);
+function st(e,t){estado=e;document.body.className=e;$('#st').textContent=t;$('#bola').textContent={ouvindo:'Enviar',pensando:'…',falando:'Cortar'}[e]||'Ligar';if(e!=='ouvindo')document.documentElement.style.setProperty('--v',1)}
+function diz(q,t){let p=document.createElement('p');p.className=q;p.textContent=t;$('#papo').append(p);while($('#papo').children.length>60)$('#papo').firstChild.remove();$('#papo').scrollTop=1e9;return p}
+async function acha(){const r=await fetch('voz.json?'+Date.now(),{cache:'no-store'});BASE=(await r.json()).url}
+async function api(c,o={},tent=0){
+ try{if(!BASE)await acha();const r=await fetch(BASE+c,{...o,headers:{'x-k':K,...(o.headers||{})}});
+  if(r.status===403)throw Object.assign(new Error('chave'),{fatal:1});if(!r.ok)throw new Error('http '+r.status);return await r.json()}
+ catch(e){if(e.fatal||tent>=2)throw e;BASE='';await dorme(1200);return api(c,o,tent+1)}}
+function nativa(t){return new Promise(ok=>{const z=window.speechSynthesis;if(!z||!t)return ok();const u=new SpeechSynthesisUtterance(t),lim=setTimeout(()=>{z.cancel();f()},4000+t.length*120);
+ const f=()=>{clearTimeout(lim);soltaSom=null;ok()};u.lang='pt-BR';u.rate=1.05;const v=z.getVoices().filter(v=>/^pt[-_]BR/i.test(v.lang));u.voice=v.find(v=>/premium|enhanced|aprimorad/i.test(v.name+v.voiceURI))||v[0]||null;
+ u.onend=u.onerror=f;soltaSom=()=>{z.cancel();f()};z.speak(u)})}
+function toca(b64,t){return new Promise(ok=>{if(!b64)return nativa(t).then(ok);const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type:'audio/mpeg'}));
+ const f=()=>{som.onended=som.onerror=null;soltaSom=null;URL.revokeObjectURL(u);ok()};soltaSom=()=>{som.pause();f()};som.onended=som.onerror=f;som.src=u;som.play().catch(f)})}
+async function ouvir(){
+ if(!ligado)return;const v=++vez;st('pensando','Abrindo o microfone');
+ let s;try{s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+ catch(e){desliga();$('#st').textContent='Libera o microfone pra essa página e toca de novo';return}
+ if(!ligado||v!==vez){s.getTracks().forEach(t=>t.stop());return}
+ stream=s;await ctx.resume().catch(()=>{});
+ const an=ctx.createAnalyser();an.fftSize=1024;const src=ctx.createMediaStreamSource(s);src.connect(an);const d=new Float32Array(an.fftSize);
+ const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+ let partes,falou,quieto,ini,alto,chao=.01,acabou=false,tm;
+ const grava=()=>{partes=[];falou=false;alto=0;quieto=ini=Date.now();rec=new MediaRecorder(s,mt?{mimeType:mt}:{});rec.ondataavailable=e=>e.data.size&&partes.push(e.data);rec.start(500)};
+ const para=()=>new Promise(r=>{if(rec.state==='inactive')return r();rec.onstop=r;rec.stop()});
+ const fecha=()=>{acabou=true;clearInterval(tm);src.disconnect();s.getTracks().forEach(t=>t.stop());stream=null;envia=null};
+ envia=async quer=>{if(acabou)return;const tem=falou||quer==='toque';acabou=true;clearInterval(tm);await para();const tipo=rec.mimeType||mt||'audio/mp4';fecha();
+  if(!tem||quer==='fim'||!ligado)return;responde(new Blob(partes,{type:tipo}),v)};
+ grava();st('ouvindo','Te ouvindo, pode falar');
+ tm=setInterval(async()=>{an.getFloatTimeDomainData(d);let q=0;for(const x of d)q+=x*x;const r=Math.sqrt(q/d.length),ag=Date.now();
+  document.documentElement.style.setProperty('--v',(1+Math.min(.28,r*2.4)).toFixed(3));
+  const lim=Math.max(.012,chao*2.6);if(r<lim)chao=chao*.97+r*.03;
+  if(r>lim){alto++;quieto=ag;if(alto>=3&&!falou){falou=true;$('#st').textContent='Te ouvindo. Quando parar, eu respondo'}}else if(!falou)alto=0;
+  if(falou&&ag-quieto>1900)envia('silencio');else if(ag-ini>240000)envia('toque');
+  else if(!falou&&ag-ini>25000&&!acabou){ini=ag;const velho=rec;velho.ondataavailable=null;velho.stop();grava()}},60)}
+async function responde(blob,v){
+ st('pensando','Pensando');
+ try{const r=await api('/fala?voz='+$('#voz').value,{method:'POST',body:blob,headers:{'content-type':blob.type||'audio/mp4'}});
+  if(!ligado||v!==vez)return;if(!r.id)return ouvir();
+  diz('eu',r.ouvi);atual=r.id;const fila=[];let fim=false,erro=null;
+  (async()=>{try{for(let n=0;v===vez&&ligado;){const x=await api(`/prox?id=${r.id}&n=${n}`);if(x.t!==undefined){fila.push(x);n++}else if(x.fim)break}}catch(e){erro=e}fim=true})();
+  let p=null;while(v===vez&&ligado){const x=fila.shift();if(!x){if(fim)break;await dorme(60);continue}
+   if(estado!=='falando')st('falando','Toca pra me cortar');p?p.textContent+=' '+x.t.trim():p=diz('ele',x.t.trim());$('#papo').scrollTop=1e9;await toca(x.a,x.t)}
+  if(v!==vez||!ligado)return;if(erro)throw erro;atual=null;ouvir()}
+ catch(e){if(v!==vez)return;desliga();$('#st').textContent=e.fatal?'Esse link tá sem a chave. Abre pelo que te mandei':'Não achei o PC. Vê se ele tá ligado e toca de novo'}}
+async function liga(){
+ if(!K){$('#st').textContent='Esse link tá sem a chave. Abre pelo que te mandei';return}
+ ligado=true;$('#fim').hidden=false;st('pensando','Ligando');
+ som.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';som.play().catch(()=>{});   // libera o som no iPhone
+ try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}
+ ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});
+ try{trava=await navigator.wakeLock?.request('screen')}catch(e){}
+ api('/acorda',{method:'POST'}).catch(()=>{});ouvir()}
+function desliga(){ligado=false;vez++;envia&&envia('fim');soltaSom&&soltaSom();if(atual)api('/cala?id='+atual,{method:'POST'}).catch(()=>{});atual=null;try{trava&&trava.release()}catch(e){}trava=null;$('#fim').hidden=true;st('','Toca pra gente conversar')}
+$('#bola').onclick=()=>{if(!ligado)return liga();if(estado==='ouvindo'&&envia)envia('toque');else if(estado==='falando'){if(atual)api('/cala?id='+atual,{method:'POST'}).catch(()=>{});atual=null;vez++;soltaSom&&soltaSom();ouvir()}};
+$('#fim').onclick=desliga;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ligado&&estado==='ouvindo')desliga()});
+</script></body></html>
